@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
@@ -41,7 +41,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 export default function RentGpuSection() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedCount = searchParams.get("gpus") ?? "";
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
@@ -50,6 +50,9 @@ export default function RentGpuSection() {
   const [loadingOffers, setLoadingOffers] = useState(false);
   const [gpuFilter, setGpuFilter] = useState("");
   const [countFilter, setCountFilter] = useState(["1", "2", "4", "8"].includes(requestedCount) ? requestedCount : "");
+  const [submittedFilters, setSubmittedFilters] = useState({ gpu: "", count: countFilter });
+  const offersRequest = useRef(0);
+  const topupRefresh = useRef<ReturnType<typeof setTimeout>>();
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [topupCents, setTopupCents] = useState<number | null>(null);
   const [renting, setRenting] = useState<Offer | null>(null);
@@ -62,16 +65,21 @@ export default function RentGpuSection() {
   }, []);
 
   const loadOffers = useCallback(async () => {
+    const request = ++offersRequest.current;
     setLoadingOffers(true); setOffersError(null);
     try {
       const body: Record<string, unknown> = { action: "offers" };
-      if (gpuFilter.trim()) body.gpu_name = gpuFilter.trim();
-      if (countFilter) body.num_gpus = Number(countFilter);
+      if (submittedFilters.gpu.trim()) body.gpu_name = submittedFilters.gpu.trim();
+      if (submittedFilters.count) body.num_gpus = Number(submittedFilters.count);
       const r = await call<{ offers: Offer[]; fetched_at: string }>(body);
+      if (request !== offersRequest.current) return;
       setOffers(r.offers); setFetchedAt(r.fetched_at);
-    } catch (e) { setOffersError(e instanceof Error ? e.message : "Couldn't load machines"); }
-    finally { setLoadingOffers(false); }
-  }, [gpuFilter, countFilter]);
+    } catch (e) {
+      if (request === offersRequest.current) setOffersError(e instanceof Error ? e.message : "Couldn't load machines");
+    } finally {
+      if (request === offersRequest.current) setLoadingOffers(false);
+    }
+  }, [submittedFilters]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSignedIn(!!data.session));
@@ -80,7 +88,9 @@ export default function RentGpuSection() {
   }, []);
 
   useEffect(() => {
-    setCountFilter(["1", "2", "4", "8"].includes(requestedCount) ? requestedCount : "");
+    const count = ["1", "2", "4", "8"].includes(requestedCount) ? requestedCount : "";
+    setCountFilter(count);
+    setSubmittedFilters((current) => current.count === count ? current : { ...current, count });
   }, [requestedCount]);
 
   useEffect(() => {
@@ -90,19 +100,21 @@ export default function RentGpuSection() {
 
   useEffect(() => {
     if (signedIn) loadOffers();
+    return () => { offersRequest.current++; };
   }, [signedIn, loadOffers]);
 
   // Returning from checkout: payment confirmation arrives a moment later.
+  useEffect(() => () => clearTimeout(topupRefresh.current), []);
   useEffect(() => {
     if (!signedIn) return;
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(searchParams);
     if (!params.get("topup_session")) return;
     toast.success("Payment received. Your credit will appear in a few seconds.");
-    const t = setTimeout(loadAccount, 4000);
+    topupRefresh.current = setTimeout(loadAccount, 4000);
     params.delete("topup_session");
-    window.history.replaceState({}, "", `${window.location.pathname}${params.size ? `?${params}` : ""}`);
-    return () => clearTimeout(t);
-  }, [signedIn, loadAccount]);
+    if (window.location.pathname === "/pricing") params.set("tab", "compute");
+    setSearchParams(params, { replace: true });
+  }, [signedIn, loadAccount, searchParams, setSearchParams]);
 
   const active = (account?.rentals ?? []).filter((r) => r.status === "starting" || r.status === "running");
   useEffect(() => {
@@ -193,7 +205,7 @@ export default function RentGpuSection() {
                 {[1, 2, 4, 8].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
-            <Button onClick={loadOffers} disabled={loadingOffers}><RefreshCw className={loadingOffers ? "mr-1 h-4 w-4 animate-spin" : "mr-1 h-4 w-4"} />Search</Button>
+            <Button onClick={() => setSubmittedFilters({ gpu: gpuFilter, count: countFilter })} disabled={loadingOffers}><RefreshCw className={loadingOffers ? "mr-1 h-4 w-4 animate-spin" : "mr-1 h-4 w-4"} />Search</Button>
           </div>
           {offersError && <p className="text-sm text-destructive">{offersError}</p>}
           {offers === null && !offersError && <p className="text-sm text-muted-foreground">Loading live machines…</p>}

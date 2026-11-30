@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Fix Compute credit-return tab and explicit, race-safe GPU search; 11 tests pass and signed-in test-account browser check confirms simulated return, balance load, and live Search (no purchase or rental).
+
 - [x] Add Rent Compute before Pricing, public compute ranges page, and Compute pricing tab; verified desktop/mobile navigation and live four-GPU offers as a temporary test user (no purchase or rental).
 
 - [x] New home page release (Nov 14)

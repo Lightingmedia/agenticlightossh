@@ -97,7 +97,7 @@ const plans = [
 
 export default function Pricing() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const pricingTab = searchParams.get("tab") === "compute" ? "compute" : "plans";
+  const pricingTab = searchParams.get("tab") === "compute" || searchParams.has("topup_session") ? "compute" : "plans";
   const [annual, setAnnual] = useState(false);
   const [checkoutPriceId, setCheckoutPriceId] = useState<string | null>(null);
   const [planChange, setPlanChange] = useState<{ plan: typeof plans[0]; priceId: string } | null>(null);
