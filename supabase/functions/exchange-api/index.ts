@@ -1,9 +1,29 @@
 // Compute Exchange API: catalog reads, server-validated workload plans with
-// cost estimates, and owner-scoped workload tracking. No provisioning — a
-// workload is an approved plan record, never an execution.
+// cost estimates, and owner-scoped workload tracking.
+//
+// Phase 3 — the approval gate. A plan is a record in status
+// "awaiting_approval"; it NEVER approves itself. Approval is a recorded,
+// hash-bound act that comes only from (a) the standing-policy check in
+// _shared/approval-gate.ts (plans at or under the $25/hour server ceiling),
+// evaluated in server code at submit time, or (b) the authenticated owner
+// "approve" action below. Submission goes through the gate and then the one
+// real execution path (gateway POST /v1/jobs, inference only, via
+// _shared/runtime-gateway.ts with its entitlement checks). When no gateway
+// or host is configured the submit fails honestly — no job ID is fabricated.
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
+import { gatewayFetch } from "../_shared/runtime-gateway.ts";
+import {
+  approvePlan,
+  hashPlan,
+  planCostPerHourUsd,
+  rejectPlan,
+  submitPlanThroughGate,
+  type GatePlan,
+  type GateStore,
+  type JobSubmitter,
+} from "../_shared/approval-gate.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -28,6 +48,11 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("catalog") }).strict(),
   z.object({ action: z.literal("list") }).strict(),
   z.object({ action: z.literal("plan"), offer_id: z.string().uuid(), spec: Spec, idempotency_key: z.string().trim().min(8).max(128) }).strict(),
+  z.object({ action: z.literal("approve"), workload_id: z.string().uuid() }).strict(),
+  z.object({ action: z.literal("reject"), workload_id: z.string().uuid() }).strict(),
+  // A caller may lower its own standing-approval ceiling for one submit,
+  // never raise it above the server constant (enforced in approval-gate.ts).
+  z.object({ action: z.literal("submit"), workload_id: z.string().uuid(), ceiling_usd_per_hour: z.number().min(0).max(1_000_000).optional() }).strict(),
   z.object({ action: z.literal("cancel"), workload_id: z.string().uuid() }).strict(),
 ]);
 
@@ -57,6 +82,100 @@ function evaluate(spec: z.infer<typeof Spec>, offer: Record<string, unknown>) {
   return { eligible: reasons.length === 0, reasons, estimate };
 }
 
+// ---------------------------------------------------------------------------
+// Gate persistence over exchange_workloads / exchange_workload_events — the
+// existing tables are the audit trail; every transition writes an event.
+// ---------------------------------------------------------------------------
+
+type Db = ReturnType<typeof createClient>;
+
+function rowToGatePlan(row: Record<string, any>): GatePlan {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    offerId: String(row.offer_id),
+    spec: row.spec as Record<string, unknown>,
+    estimateLow: Number(row.estimate_low),
+    estimateHigh: Number(row.estimate_high),
+    maxSpend: Number(row.max_spend),
+    currency: String(row.currency),
+    costPerHourUsd: Number(row.cost_per_hour_usd ?? 0),
+    status: row.status,
+    planHash: String(row.plan_hash ?? ""),
+    idempotencyKey: String(row.idempotency_key),
+    expiresAt: String(row.expires_at),
+    approval: row.approval_kind
+      ? {
+          kind: row.approval_kind,
+          by: String(row.approved_by ?? ""),
+          at: String(row.approved_at ?? ""),
+          planHash: String(row.approved_plan_hash ?? ""),
+          costPerHourUsd: Number(row.approved_cost_per_hour_usd ?? 0),
+          ceilingUsdPerHour: row.approval_ceiling_usd == null ? null : Number(row.approval_ceiling_usd),
+        }
+      : null,
+    jobId: row.job_id ?? null,
+  };
+}
+
+function makeStore(db: Db): GateStore {
+  return {
+    async load(id) {
+      const { data, error } = await db.from("exchange_workloads").select("*").eq("id", id).maybeSingle();
+      if (error || !data) return null;
+      return rowToGatePlan(data as Record<string, any>);
+    },
+    async save(plan) {
+      const { error } = await db.from("exchange_workloads").update({
+        status: plan.status,
+        plan_hash: plan.planHash,
+        cost_per_hour_usd: plan.costPerHourUsd,
+        approval_kind: plan.approval?.kind ?? null,
+        approved_by: plan.approval?.by ?? null,
+        approved_at: plan.approval?.at ?? null,
+        approved_plan_hash: plan.approval?.planHash ?? null,
+        approved_cost_per_hour_usd: plan.approval?.costPerHourUsd ?? null,
+        approval_ceiling_usd: plan.approval?.ceilingUsdPerHour ?? null,
+        job_id: plan.jobId,
+        updated_at: new Date().toISOString(),
+      }).eq("id", plan.id);
+      if (error) throw new Error("Could not persist plan state");
+    },
+    async appendEvent(planId, event) {
+      await db.from("exchange_workload_events").insert({ workload_id: planId, status: event.status, note: event.note });
+    },
+  };
+}
+
+// The one real execution path. Only inference workloads can run on the
+// gateway's /v1/jobs today; anything else is refused honestly rather than
+// mapped onto a job it is not.
+function makeSubmitter(user: { id: string; email?: string }): JobSubmitter {
+  return {
+    async submit(plan) {
+      const spec = plan.spec as { workloadType?: string; artifact?: string };
+      if (spec.workloadType !== "inference") {
+        throw new Error(`Workload type ${spec.workloadType ?? "unknown"} cannot be submitted: the gateway job path supports inference only`);
+      }
+      const res = await gatewayFetch("/v1/jobs", user, {
+        method: "POST",
+        body: {
+          kind: "inference_request",
+          payload: {
+            model: spec.artifact ?? "",
+            messages: [],
+            lightos_plan: { workload_id: plan.id, plan_hash: plan.planHash, cost_per_hour_usd: plan.costPerHourUsd },
+          },
+        },
+        headers: { "Idempotency-Key": plan.idempotencyKey },
+      });
+      const jobId = (res as Record<string, unknown>)?.job_id;
+      if (typeof jobId !== "string" || !jobId) throw new Error("Runtime gateway returned no job ID");
+      return { jobId };
+    },
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -68,10 +187,12 @@ Deno.serve(async (req) => {
   const { data, error } = await client.auth.getClaims(auth.slice(7));
   if (error || !data?.claims?.sub) return json({ error: "Unauthorized" }, 401);
   const userId = String(data.claims.sub);
+  const userEmail = typeof data.claims.email === "string" ? data.claims.email : undefined;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ error: "Invalid request" }, 400);
   const body = parsed.data;
   const db = createClient(base, service);
+  const store = makeStore(db);
 
   if (body.action === "catalog") {
     const { data: offers, error: readError } = await db.from("exchange_offers").select("*").order("provider");
@@ -91,7 +212,9 @@ Deno.serve(async (req) => {
     const { data: wl, error: readError } = await db.from("exchange_workloads")
       .select("id,status").eq("id", body.workload_id).eq("user_id", userId).maybeSingle();
     if (readError || !wl) return json({ error: "Workload not found" }, 404);
-    if (wl.status !== "approved") return json({ error: `Cannot cancel a workload in status ${wl.status}` }, 409);
+    if (wl.status !== "approved" && wl.status !== "awaiting_approval") {
+      return json({ error: `Cannot cancel a workload in status ${wl.status}` }, 409);
+    }
     const { error: updateError } = await db.from("exchange_workloads")
       .update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", wl.id);
     if (updateError) return json({ error: "Could not cancel workload" }, 503);
@@ -99,11 +222,43 @@ Deno.serve(async (req) => {
     return json({ status: "cancelled" });
   }
 
+  if (body.action === "approve" || body.action === "reject") {
+    // Human approval/rejection: an authenticated owner action. There is no
+    // other route to approvePlan — the planner cannot call it (see
+    // agent-planner, which relays only "submit", never "approve").
+    const result = body.action === "approve"
+      ? await approvePlan(store, { planId: body.workload_id, actorUserId: userId })
+      : await rejectPlan(store, { planId: body.workload_id, actorUserId: userId });
+    if (!result.ok) return json({ error: result.error, status: result.status }, result.error === "Plan not found" ? 404 : 409);
+    return json({ status: result.plan.status, workload_id: result.plan.id });
+  }
+
+  if (body.action === "submit") {
+    const result = await submitPlanThroughGate(store, makeSubmitter({ id: userId, email: userEmail }), {
+      planId: body.workload_id,
+      actorUserId: userId,
+      requestedCeilingUsdPerHour: body.ceiling_usd_per_hour ?? null,
+    });
+    if (!result.ok) return json({ error: result.error, status: result.status, executed: false }, result.error === "Plan not found" ? 404 : 409);
+    return json({ status: "submitted", workload_id: result.plan.id, job_id: result.jobId, executed: true });
+  }
+
   // action === "plan"
   const { data: offer, error: offerError } = await db.from("exchange_offers").select("*").eq("id", body.offer_id).maybeSingle();
   if (offerError || !offer) return json({ error: "Offer not found" }, 404);
   const result = evaluate(body.spec, offer);
   if (!result.eligible || !result.estimate) return json({ error: "Offer is not eligible for this workload", reasons: result.reasons }, 422);
+
+  const costPerHourUsd = planCostPerHourUsd(result.estimate.high, body.spec.hours);
+  const planHash = await hashPlan({
+    offerId: String(offer.id),
+    spec: body.spec as unknown as Record<string, unknown>,
+    estimateLow: result.estimate.low,
+    estimateHigh: result.estimate.high,
+    maxSpend: result.estimate.high,
+    currency: body.spec.currency,
+    costPerHourUsd,
+  });
 
   const now = new Date();
   const { data: workload, error: insertError } = await db.from("exchange_workloads").insert({
@@ -114,17 +269,19 @@ Deno.serve(async (req) => {
     estimate_high: result.estimate.high,
     max_spend: result.estimate.high,
     currency: body.spec.currency,
-    status: "approved",
+    status: "awaiting_approval",
+    plan_hash: planHash,
+    cost_per_hour_usd: costPerHourUsd,
     idempotency_key: body.idempotency_key,
     expires_at: new Date(now.getTime() + PLAN_TTL_MS).toISOString(),
-  }).select("id, status, estimate_low, estimate_high, max_spend, currency, expires_at, created_at").single();
+  }).select("id, status, estimate_low, estimate_high, max_spend, currency, cost_per_hour_usd, plan_hash, expires_at, created_at").single();
   if (insertError) {
     if (insertError.code === "23505") return json({ error: "This plan was already submitted", duplicate: true }, 409);
     return json({ error: "Could not record plan" }, 503);
   }
   await db.from("exchange_workload_events").insert({
-    workload_id: workload.id, status: "approved",
-    note: "Plan approved. No resources were provisioned; this is a cost estimate record.",
+    workload_id: workload.id, status: "awaiting_approval",
+    note: `Plan recorded and awaiting approval. Cost $${costPerHourUsd.toFixed(2)}/hour; plan hash ${planHash.slice(0, 12)}…. No resources were provisioned.`,
   });
-  return json({ workload, note: "Plan recorded. No resources were provisioned." }, 201);
+  return json({ workload, note: "Plan recorded. It is awaiting approval — nothing has been provisioned or submitted." }, 201);
 });
