@@ -17,7 +17,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const SSH_KEY = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/=]{40,}( [^\r\n]{0,200})?$/;
 const MAX_ACTIVE_RENTALS = 3;
-const TRUSTED_ORIGINS = ["https://agentic.lightos.sh", "https://agenticlightossh.lovable.app"];
+const TRUSTED_ORIGINS = ["https://lightos.tech", "https://agenticlightossh.lovable.app"];
 
 const Body = z.discriminatedUnion("action", [
   z.object({

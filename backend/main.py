@@ -54,7 +54,7 @@ app = FastAPI(
 # Restrict CORS to trusted origins. Extend via ALLOWED_ORIGINS env var
 # (comma-separated) when deploying to additional hosts.
 _default_origins = [
-    "https://agentic.lightos.sh",
+    "https://lightos.tech",
     "https://agenticlightossh.lovable.app",
     "https://id-preview--aa1ace82-0bc1-423b-9a10-22b5c78bde20.lovable.app",
     "http://localhost:5173",

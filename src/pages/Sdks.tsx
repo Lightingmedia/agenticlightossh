@@ -5,8 +5,8 @@ const Sdks = () => (
   <InfoPage eyebrow="Developers" title="SDKs and tools" intro="What you can install today to connect your GPUs and agents to LightOS.">
     <Section title="LightOS gateway">
       <p>A small service you run with Docker on your NVIDIA machine. It reports real GPU readings to your dashboard over a private tunnel.</p>
-      <Code>{`curl -LO https://agentic.lightos.sh/downloads/lightos-gateway.tar.gz
-curl -LO https://agentic.lightos.sh/downloads/lightos-gateway.tar.gz.sha256
+      <Code>{`curl -LO https://lightos.tech/downloads/lightos-gateway.tar.gz
+curl -LO https://lightos.tech/downloads/lightos-gateway.tar.gz.sha256
 sha256sum -c lightos-gateway.tar.gz.sha256`}</Code>
       <p>Full steps are in the <Link to="/guide" className="text-primary hover:underline">First-run guide</Link>.</p>
     </Section>

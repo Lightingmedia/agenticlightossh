@@ -23,7 +23,7 @@ const COMPUTE_OPTIONS = [
   { icon: Server, title: "Private cloud", body: "Reserved capacity for long-term programs. Providers quote these directly; LightOS tracks the plan and spend.", gpus: "1,000+ GPUs", cta: "Request a quote plan" },
 ];
 
-const INSTALL_CMD = "curl -fsSL https://agentic.lightos.sh/sidecar/install.sh | bash";
+const INSTALL_CMD = "curl -fsSL https://lightos.tech/sidecar/install.sh | bash";
 
 type Msg = { role: "user" | "assistant"; content: string };
 

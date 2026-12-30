@@ -6,7 +6,7 @@ LightRail AI is building an infrastructure agent for compute you already own or 
 
 ## First run: hosted workspace, no CLI required
 
-1. Open [LightOS](https://agentic.lightos.sh), choose **Get Started Free**, and sign in or create an account. Complete required email confirmation.
+1. Open [LightOS](https://lightos.tech), choose **Get Started Free**, and sign in or create an account. Complete required email confirmation.
 2. On **Dashboard → Gateway Setup** (`/dashboard/gateway-setup`), connect a dedicated NVIDIA Brev GPU host running the [gateway](gateway/README.md). The initial self-service path accepts only Cloudflare quick-tunnel HTTPS origins (`*.trycloudflare.com`), not Modal addresses or arbitrary URLs. This path is implemented; real Brev hardware acceptance is still pending.
 3. Enter the tunnel address and the host's existing gateway token in **Connect your GPU**. The server validates inventory before storing the token encrypted, bound to your authenticated account. Never paste tokens into chat.
 4. Open **Dashboard → Overview → Live GPU monitoring**. Readings refresh every 15 seconds and show the collector and response timestamp. Missing readings stay unavailable; cost is an estimate using your entered rate, not provider billing evidence.

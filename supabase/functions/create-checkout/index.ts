@@ -49,7 +49,7 @@ serve(async (req) => {
     const allowedOrigins = new Set(
       [
         requestOrigin,
-        "https://agentic.lightos.sh",
+        "https://lightos.tech",
         "https://agenticlightossh.lovable.app",
       ].filter(Boolean),
     );

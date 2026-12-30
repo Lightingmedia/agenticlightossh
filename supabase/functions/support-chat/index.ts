@@ -10,7 +10,7 @@ const json = (b: unknown, status = 200) =>
 
 const MODEL = "openai/gpt-6-astra";
 
-const INSTRUCTIONS = `You are the help assistant on the LightOS website (agentic.lightos.sh).
+const INSTRUCTIONS = `You are the help assistant on the LightOS website (lightos.tech).
 LightRail AI is the company. LightOS is its agent-first infrastructure product and the workspace customers sign in to.
 
 What it is today (early access):

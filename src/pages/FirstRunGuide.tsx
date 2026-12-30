@@ -43,7 +43,7 @@ docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi`,
     title: "Optional: record a 60-second baseline",
     where: "On your NVIDIA machine",
     text: "A read-only check that needs no root and sends nothing anywhere. It records utilization, memory, power, temperature and a fingerprint of your setup so later changes can be compared.",
-    code: `curl -fsSL https://agentic.lightos.sh/sidecar/install.sh -o lightos-install.sh
+    code: `curl -fsSL https://lightos.tech/sidecar/install.sh -o lightos-install.sh
 less lightos-install.sh   # read it first
 bash lightos-install.sh`,
   },
@@ -53,8 +53,8 @@ bash lightos-install.sh`,
     title: "Start the LightOS gateway",
     where: "On your NVIDIA machine",
     text: "Download the gateway, check its fingerprint, and start it. The gateway reads your GPUs and answers only to requests carrying your private token. It opens an outbound tunnel, so no inbound ports are needed.",
-    code: `curl -fsSLO https://agentic.lightos.sh/downloads/lightos-gateway.tar.gz
-curl -fsSLO https://agentic.lightos.sh/downloads/lightos-gateway.tar.gz.sha256
+    code: `curl -fsSLO https://lightos.tech/downloads/lightos-gateway.tar.gz
+curl -fsSLO https://lightos.tech/downloads/lightos-gateway.tar.gz.sha256
 sha256sum -c lightos-gateway.tar.gz.sha256   # must print: OK
 tar -xzf lightos-gateway.tar.gz && cd gateway
 cp .env.example .env

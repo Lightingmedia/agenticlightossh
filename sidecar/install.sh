@@ -9,7 +9,7 @@
 set -euo pipefail
 
 INSTALL_DIR="${LIGHTOS_HOME:-$HOME/.lightos}/bin"
-TOOL_URL="${LIGHTOS_BASELINE_URL:-https://agentic.lightos.sh/sidecar/lightos-baseline.py}"
+TOOL_URL="${LIGHTOS_BASELINE_URL:-https://lightos.tech/sidecar/lightos-baseline.py}"
 SECONDS_WINDOW="${LIGHTOS_BASELINE_SECONDS:-60}"
 
 if ! command -v python3 >/dev/null 2>&1; then
