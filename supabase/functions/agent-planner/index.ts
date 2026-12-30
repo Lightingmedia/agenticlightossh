@@ -28,6 +28,7 @@ import {
   type PlannerToolExecutor,
   type PlannerToolName,
 } from "../_shared/planner-core.ts";
+import { plannerRunRecord } from "../_shared/loop-state.ts";
 
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -307,10 +308,10 @@ Deno.serve(async (req) => {
   }
   if (budgetCeilingUsd !== undefined) lines.push(`The user's budget ceiling is ${budgetCeilingUsd} USD per hour. Do not present a plan above it as feasible.`);
 
-  // Logging for this phase is structured server log lines (console.log JSON),
-  // one per tool call/result/rejection plus a final verdict line, all tagged
-  // with the user id. No existing table fits planner runs; a planner_runs
-  // table is a Phase 5 concern (persistent loop state), not invented here.
+  // Logging is structured server log lines (console.log JSON), one per tool
+  // call/result/rejection plus a final verdict line, all tagged with the
+  // user id. Since Phase 5 the completed run is ALSO persisted to the
+  // planner_runs table (0012_loop_state.sql) — the durable chain record.
   const logger = (event: { event: string; [k: string]: unknown }) =>
     console.log(JSON.stringify({ ...event, userId: user.id, fn: "agent-planner" }));
 
@@ -328,6 +329,35 @@ Deno.serve(async (req) => {
       toolCalls: result.toolLog.length,
       iterations: result.iterations,
     });
+    // Phase 5: persist the run. Best-effort by design — a failed insert is
+    // logged and must not fail a plan the user is waiting on — but the
+    // record is the loop's memory, so the failure is never silent.
+    try {
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (serviceKey) {
+        const record = await plannerRunRecord(user.id, goal, result);
+        const svc = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey);
+        const { error: insertError } = await svc.from("planner_runs").insert({
+          user_id: record.userId,
+          goal: record.goal,
+          status: record.status,
+          plan: record.plan,
+          plan_hash: record.planHash,
+          validation: record.validation,
+          issues: record.issues,
+          estimated_cost_per_hour_usd: record.estimatedCostPerHourUsd,
+          budget_ceiling_usd: record.budgetCeilingUsd,
+          reply: record.reply,
+          tool_log: record.toolLog,
+          iterations: record.iterations,
+        });
+        if (insertError) logger({ event: "planner_run_persist_failed", detail: insertError.message });
+      } else {
+        logger({ event: "planner_run_persist_skipped", detail: "no service role key configured" });
+      }
+    } catch (e) {
+      logger({ event: "planner_run_persist_failed", detail: e instanceof Error ? e.message : "unknown" });
+    }
     return json({
       status: result.status,
       plan: result.plan,

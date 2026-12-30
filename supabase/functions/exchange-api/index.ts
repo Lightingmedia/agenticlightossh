@@ -19,11 +19,17 @@ import {
   hashPlan,
   planCostPerHourUsd,
   rejectPlan,
-  submitPlanThroughGate,
   type GatePlan,
   type GateStore,
   type JobSubmitter,
 } from "../_shared/approval-gate.ts";
+import {
+  submitPlanIdempotent,
+  verifyOutcome,
+  type JobReader,
+  type OutcomeStore,
+  type SubmissionStore,
+} from "../_shared/loop-state.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -53,6 +59,7 @@ const Body = z.discriminatedUnion("action", [
   // A caller may lower its own standing-approval ceiling for one submit,
   // never raise it above the server constant (enforced in approval-gate.ts).
   z.object({ action: z.literal("submit"), workload_id: z.string().uuid(), ceiling_usd_per_hour: z.number().min(0).max(1_000_000).optional() }).strict(),
+  z.object({ action: z.literal("verify_outcome"), workload_id: z.string().uuid() }).strict(),
   z.object({ action: z.literal("cancel"), workload_id: z.string().uuid() }).strict(),
 ]);
 
@@ -176,6 +183,104 @@ function makeSubmitter(user: { id: string; email?: string }): JobSubmitter {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Phase 5 persistence: idempotent submissions and verified outcomes over
+// the 0012 tables. The dedupe record is checked before the gate runs and
+// written after it succeeds, so a retried submit replays the original job
+// ID. Outcomes are stored from a fresh gateway read, never inferred.
+// ---------------------------------------------------------------------------
+
+function makeSubmissionStore(db: Db): SubmissionStore {
+  return {
+    async findSubmission(userId, idempotencyKey) {
+      const { data } = await db.from("job_submissions")
+        .select("user_id, idempotency_key, workload_id, plan_hash, job_id")
+        .eq("user_id", userId).eq("idempotency_key", idempotencyKey).maybeSingle();
+      if (!data) return null;
+      return {
+        userId: String(data.user_id),
+        idempotencyKey: String(data.idempotency_key),
+        planId: String(data.workload_id),
+        planHash: String(data.plan_hash),
+        jobId: String(data.job_id),
+      };
+    },
+    async recordSubmission(record) {
+      const { error } = await db.from("job_submissions").insert({
+        user_id: record.userId,
+        workload_id: record.planId,
+        idempotency_key: record.idempotencyKey,
+        plan_hash: record.planHash,
+        job_id: record.jobId,
+      });
+      // A unique-constraint race means another in-flight submit recorded the
+      // same key first; the caller re-reads via findSubmission on retry.
+      if (error && error.code !== "23505") throw new Error("Could not record submission");
+    },
+  };
+}
+
+function makeOutcomeStore(db: Db): OutcomeStore {
+  return {
+    async saveOutcome(outcome) {
+      const { error } = await db.from("workload_outcomes").insert({
+        workload_id: outcome.planId,
+        user_id: outcome.userId,
+        job_id: outcome.jobId,
+        plan_hash: outcome.planHash,
+        verification: outcome.verification,
+        outcome: outcome.outcome,
+        job_status: outcome.jobStatus,
+        job_metrics: outcome.jobMetrics,
+        telemetry: outcome.telemetry,
+        note: outcome.note,
+        checked_at: outcome.checkedAt,
+      });
+      if (error) throw new Error("Could not record outcome");
+    },
+    async loadOutcome(planId) {
+      const { data } = await db.from("workload_outcomes")
+        .select("*").eq("workload_id", planId).order("checked_at", { ascending: false }).limit(1).maybeSingle();
+      if (!data) return null;
+      return {
+        planId: String(data.workload_id),
+        planHash: String(data.plan_hash),
+        userId: String(data.user_id),
+        jobId: String(data.job_id),
+        verification: data.verification,
+        outcome: data.outcome,
+        jobStatus: data.job_status ?? null,
+        jobMetrics: data.job_metrics ?? null,
+        telemetry: data.telemetry ?? null,
+        note: String(data.note ?? ""),
+        checkedAt: String(data.checked_at),
+      };
+    },
+  };
+}
+
+// Outcome reads go back to the gateway: job status by ID, then a fresh
+// capacity read. Any failure returns null so verifyOutcome records the
+// outcome as unverified instead of guessing.
+function makeJobReader(user: { id: string; email?: string }): JobReader {
+  return {
+    async getJob(jobId) {
+      try {
+        return await gatewayFetch(`/v1/jobs/${encodeURIComponent(jobId)}`, user);
+      } catch {
+        return null;
+      }
+    },
+    async readTelemetry() {
+      try {
+        return await gatewayFetch("/v1/fabric/capacity?runtime=cuda", user);
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -234,13 +339,31 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === "submit") {
-    const result = await submitPlanThroughGate(store, makeSubmitter({ id: userId, email: userEmail }), {
+    // Phase 5: submission is idempotent per plan idempotency key — a retry
+    // returns the original job ID (deduplicated: true) and never creates a
+    // second job. The Phase 3 gate still decides every first submission.
+    const result = await submitPlanIdempotent(store, makeSubmissionStore(db), makeSubmitter({ id: userId, email: userEmail }), {
       planId: body.workload_id,
       actorUserId: userId,
       requestedCeilingUsdPerHour: body.ceiling_usd_per_hour ?? null,
     });
     if (!result.ok) return json({ error: result.error, status: result.status, executed: false }, result.error === "Plan not found" ? 404 : 409);
-    return json({ status: "submitted", workload_id: result.plan.id, job_id: result.jobId, executed: true });
+    return json({ status: "submitted", workload_id: result.plan.id, job_id: result.jobId, executed: true, deduplicated: result.deduplicated });
+  }
+
+  if (body.action === "verify_outcome") {
+    // Phase 5: close the loop only from a fresh gateway read. The outcome
+    // is linked to the plan by ID and hash; without a readable gateway it
+    // is stored as unverified, never assumed.
+    const plan = await store.load(body.workload_id);
+    if (!plan) return json({ error: "Plan not found" }, 404);
+    if (plan.userId !== userId) return json({ error: "Only the plan owner can verify this outcome" }, 403);
+    const outcome = await verifyOutcome(plan, makeJobReader({ id: userId, email: userEmail }), makeOutcomeStore(db));
+    await store.appendEvent(plan.id, {
+      status: `outcome_${outcome.outcome}`,
+      note: `Outcome check: ${outcome.verification}. ${outcome.note}`,
+    });
+    return json({ outcome });
   }
 
   // action === "plan"
