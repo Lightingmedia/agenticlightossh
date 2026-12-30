@@ -30,7 +30,7 @@ import {
   DEMO_FLAG_KEY, DataState, Offer, Plan, WorkloadSpec, evaluateOffer, idempotencyKey, isPlanExpired, offerLabel, stateLabel,
 } from "@/lib/exchange/core";
 import { DEFAULT_SPEC, DEMO_OFFERS } from "@/lib/exchange/demo-fixtures";
-import { cancelWorkload, fetchCatalog, fetchWorkloads, submitPlan, toOffer, Workload } from "@/lib/exchange/api";
+import { approveWorkload, cancelWorkload, fetchCatalog, fetchWorkloads, rejectWorkload, submitPlan, submitWorkload, toOffer, Workload } from "@/lib/exchange/api";
 
 const SECTIONS = [
   ["overview", "Overview"], ["plan", "Plan a Workload"], ["catalog", "Compute Catalog"], ["workloads", "Workloads"],
@@ -137,7 +137,7 @@ export default function ComputeExchange() {
 }
 
 function Overview({ offers, workloads }: { offers: Offer[] | null; workloads: Workload[] | null }) {
-  const active = workloads?.filter((w) => w.status === "approved") ?? [];
+  const active = workloads?.filter((w) => w.status === "approved" || w.status === "submitted") ?? [];
   return (
     <div className="grid gap-4 sm:grid-cols-3">
       <div className="rounded-lg border border-border bg-card p-4">
@@ -197,10 +197,11 @@ function Workloads({ workloads, onChanged }: { workloads: Workload[] | null; onC
       </div>
     );
   }
-  const cancel = async (id: string) => {
+  const act = async (id: string, fn: (id: string) => Promise<unknown>, label: string) => {
     setBusy(id); setError(null);
-    try { await cancelWorkload(id); onChanged(); } catch (e) { setError(e instanceof Error ? e.message : "Cancel failed"); } finally { setBusy(null); }
+    try { await fn(id); onChanged(); } catch (e) { setError(e instanceof Error ? e.message : `${label} failed`); } finally { setBusy(null); }
   };
+  const cancel = (id: string) => act(id, cancelWorkload, "Cancel");
   return (
     <div className="space-y-3">
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -212,14 +213,34 @@ function Workloads({ workloads, onChanged }: { workloads: Workload[] | null; onC
               {w.spec.accelerator} × {w.spec.count} · {w.spec.workloadType} · {w.spec.hours}h
               <Badge variant={w.status === "approved" ? "default" : "outline"} className="font-mono text-[10px] uppercase">{w.status}</Badge>
             </div>
-            {w.status === "approved" && (
-              <Button size="sm" variant="outline" disabled={busy === w.id} onClick={() => cancel(w.id)}>
-                {busy === w.id ? "Cancelling…" : "Cancel plan"}
-              </Button>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {w.status === "awaiting_approval" && (
+                <>
+                  <Button size="sm" disabled={busy === w.id} onClick={() => act(w.id, approveWorkload, "Approve")}>
+                    {busy === w.id ? "Working…" : "Approve plan"}
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={busy === w.id} onClick={() => act(w.id, rejectWorkload, "Reject")}>
+                    Reject
+                  </Button>
+                </>
+              )}
+              {w.status === "approved" && (
+                <Button size="sm" disabled={busy === w.id} onClick={() => act(w.id, submitWorkload, "Submit")}>
+                  {busy === w.id ? "Submitting…" : "Submit job"}
+                </Button>
+              )}
+              {(w.status === "approved" || w.status === "awaiting_approval") && (
+                <Button size="sm" variant="outline" disabled={busy === w.id} onClick={() => cancel(w.id)}>
+                  {busy === w.id ? "Cancelling…" : "Cancel plan"}
+                </Button>
+              )}
+            </div>
           </div>
           <p className="text-xs text-muted-foreground font-mono">
             Estimate {Number(w.estimate_low).toFixed(2)}–{Number(w.estimate_high).toFixed(2)} {w.currency} · max spend {Number(w.max_spend).toFixed(2)} {w.currency} · planned {new Date(w.created_at).toLocaleString()}
+            {w.cost_per_hour_usd != null && <> · cost ${Number(w.cost_per_hour_usd).toFixed(2)}/hour</>}
+            {w.approval_kind && <> · approved by {w.approval_kind === "human" ? "you" : "standing policy (≤ $25/hour)"}{w.approved_at ? ` at ${new Date(w.approved_at).toLocaleString()}` : ""}</>}
+            {w.job_id && <> · job <span className="font-mono">{w.job_id}</span></>}
           </p>
           {w.exchange_workload_events?.length > 0 && (
             <ul className="text-xs text-muted-foreground list-disc ml-5">
@@ -234,7 +255,7 @@ function Workloads({ workloads, onChanged }: { workloads: Workload[] | null; onC
 
 function Costs({ workloads }: { workloads: Workload[] | null }) {
   if (!workloads) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  const active = workloads.filter((w) => w.status === "approved");
+  const active = workloads.filter((w) => w.status === "approved" || w.status === "submitted");
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-border bg-card p-4 space-y-1">
@@ -356,7 +377,7 @@ function Planner({ offers, demo, onPlanned }: { offers: Offer[]; demo: boolean; 
               <dt className="text-muted-foreground">Accelerators</dt><dd>{spec.count} × {offer.accelerator}</dd>
               <dt className="text-muted-foreground">Artifact</dt><dd className="font-mono text-xs break-all">{spec.artifact}</dd>
               <dt className="text-muted-foreground">Max authorized spend</dt><dd className="font-mono">{plan.maxSpend} {plan.currency}</dd>
-              <dt className="text-muted-foreground">Planned actions</dt><dd>{demo ? "None — demo plan, nothing will be provisioned" : "Record the approved plan and its cost estimate. No resources are provisioned."}</dd>
+              <dt className="text-muted-foreground">Planned actions</dt><dd>{demo ? "None — demo plan, nothing will be provisioned" : "Record the plan and its cost estimate as awaiting approval. Nothing is provisioned or submitted until it passes the approval gate under Workloads."}</dd>
               <dt className="text-muted-foreground">Expires</dt><dd className="flex items-center gap-1"><Clock className="w-3 h-3" />{new Date(plan.expiresAt).toLocaleTimeString()}</dd>
             </dl>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -364,14 +385,14 @@ function Planner({ offers, demo, onPlanned }: { offers: Offer[]; demo: boolean; 
               <p role="alert" className="text-sm text-destructive">This plan expired. Review a revised plan to approve again.</p>
             ) : (
               <Button onClick={approve} disabled={status !== "idle"} aria-busy={status === "pending"}>
-                {status === "pending" ? "Submitting…" : status === "done" ? (demo ? "Approved (demo)" : "Plan recorded") : "Approve plan"}
+                {status === "pending" ? "Recording…" : status === "done" ? (demo ? "Approved (demo)" : "Plan recorded") : (demo ? "Approve plan" : "Record plan")}
               </Button>
             )}
             {status === "done" && (
               <p className="text-xs text-muted-foreground">
                 {demo
                   ? <>Demo approval recorded locally with key <span className="font-mono">{idempotencyKey(plan)}</span>. No provider was contacted.</>
-                  : "Saved to your account. Find it under Workloads — no provider was contacted and nothing was provisioned."}
+                  : "Saved to your account as awaiting approval. Find it under Workloads to approve, reject or submit it — no provider was contacted and nothing was provisioned."}
               </p>
             )}
           </section>

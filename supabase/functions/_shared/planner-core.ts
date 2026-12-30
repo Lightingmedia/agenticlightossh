@@ -1,9 +1,10 @@
 // LightOS planner core (Phase 2): a server-side agent loop whose only job is
 // to turn a user's intent into a validated, costed PLAN. It cannot execute
-// anything. Execution stays behind the Phase 3 approval gate, which does not
-// exist yet, so no execution tool is on the allowlist below — and the loop
-// enforces that allowlist in code: a tool call the model invents is rejected
-// and logged, never executed.
+// anything. Execution lives behind the Phase 3 approval gate
+// (_shared/approval-gate.ts, enforced in exchange-api), which the loop has
+// no route to — so no execution tool is on the allowlist below, and the
+// loop enforces that allowlist in code: a tool call the model invents is
+// rejected and logged, never executed.
 //
 // This module is deliberately dependency-free and provider-agnostic. The edge
 // function (supabase/functions/agent-planner) injects a Gemini-backed model

@@ -5,8 +5,14 @@
 // _shared/runtime-gateway.ts (gatewayFetch) — the same entitlement-checked,
 // account-bound path runtime-proxy uses — so the gateway token is resolved
 // server-side per user and never reaches the model. There is deliberately
-// NO execution tool here: submitting a job stays behind the Phase 3
-// approval gate, which does not exist yet. The terminal output is a plan.
+// NO execution tool here: the loop's terminal output is a plan. Since
+// Phase 3, this function also accepts a request-level action "submit"
+// (below) that relays a workload submission to the exchange-api approval
+// gate with the caller's own credentials. That relay is not a tool, the
+// model cannot invoke it, and it deliberately does not extend to
+// "approve": approval comes only from the standing-policy check in the
+// gate or a human action in exchange-api. The gate re-verifies state,
+// plan hash, cost and ownership server-side either way.
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
@@ -248,10 +254,12 @@ class GeminiPlannerModel implements PlannerModel {
 // ---------------------------------------------------------------------------
 
 const Body = z.object({
-  goal: z.string().trim().min(1).max(2000),
+  action: z.enum(["plan", "submit"]).optional(),
+  goal: z.string().trim().min(1).max(2000).optional(),
   intent: IntentArgs.optional(),
   projectId: z.string().trim().min(1).max(120).optional(),
   budgetCeilingUsd: z.number().min(0).max(100000).optional(),
+  workload_id: z.string().uuid().optional(),
 }).strict();
 
 Deno.serve(async (req) => {
@@ -264,14 +272,30 @@ Deno.serve(async (req) => {
   if (error || !data?.claims?.sub) return json({ error: "Sign in to use the planner." }, 401);
   const user = { id: String(data.claims.sub), email: typeof data.claims.email === "string" ? data.claims.email : undefined };
 
-  const geminiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!geminiKey) return json({ error: "Planner model is not configured." }, 500);
-
   let raw: unknown;
   try { raw = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
   const parsed = Body.safeParse(raw);
   if (!parsed.success) return json({ error: "Invalid request", fields: parsed.error.flatten().fieldErrors }, 400);
   const { goal, intent, projectId, budgetCeilingUsd } = parsed.data;
+
+  // Request-level submit relay (Phase 3): a client acting for the signed-in
+  // user may ask for a workload to be submitted; the exchange-api approval
+  // gate decides. This is not part of the planner loop, no model turn is
+  // involved, and there is intentionally no matching "approve" relay.
+  if (parsed.data.action === "submit") {
+    if (!parsed.data.workload_id) return json({ error: "workload_id is required for submit" }, 400);
+    const res = await fetch(`${Deno.env.get("SUPABASE_URL")!}/functions/v1/exchange-api`, {
+      method: "POST",
+      headers: { Authorization: auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "submit", workload_id: parsed.data.workload_id }),
+    });
+    const out = await res.json().catch(() => ({ error: "Approval gate unavailable" }));
+    return json(out, res.status);
+  }
+  if (!goal) return json({ error: "goal is required" }, 400);
+
+  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!geminiKey) return json({ error: "Planner model is not configured." }, 500);
 
   const lines = [goal];
   if (intent) {

@@ -36,6 +36,12 @@ export interface Workload {
   max_spend: number;
   currency: string;
   status: string;
+  plan_hash: string | null;
+  cost_per_hour_usd: number | null;
+  approval_kind: "standing_policy" | "human" | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  job_id: string | null;
   idempotency_key: string;
   expires_at: string;
   created_at: string;
@@ -76,3 +82,13 @@ export const submitPlan = (offerId: string, spec: WorkloadSpec, idempotencyKey: 
   );
 export const cancelWorkload = (workloadId: string) =>
   call<{ status: string }>({ action: "cancel", workload_id: workloadId });
+// Approval-gate actions. Approve/reject are recorded human owner actions;
+// submit goes through the server-side gate (standing policy at or under
+// $25/hour, otherwise a recorded human approval of the exact plan is
+// required) and returns a real gateway job ID only when a job was created.
+export const approveWorkload = (workloadId: string) =>
+  call<{ status: string }>({ action: "approve", workload_id: workloadId });
+export const rejectWorkload = (workloadId: string) =>
+  call<{ status: string }>({ action: "reject", workload_id: workloadId });
+export const submitWorkload = (workloadId: string) =>
+  call<{ status: string; job_id: string }>({ action: "submit", workload_id: workloadId });
