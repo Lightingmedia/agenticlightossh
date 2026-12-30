@@ -1,0 +1,50 @@
+# LightOS
+
+> LightOS is GPU scheduling and routing software for distributed AI training and inference. A kernel-level sidecar sits between the training framework and the collective communications layer, intercepts distributed training collectives (All-Reduce, All-to-All), and routes them against the real, measured topology of the cluster it is running on. Status: early access, TRL 4. LightOS is a product of LightRail Ai Labs LLC, a member of the NVIDIA Inception program.
+
+LightOS is currently used by approximately 1,800 beta developers. LightOS targets a 20–30% GPU utilisation gain; this figure is a company claim and is not yet backed by a published measured benchmark pack — treat it as a claim, not a measurement.
+
+## How it works
+
+- A small gateway service runs on the user's own NVIDIA GPU host (Docker) and reports real GPU readings — utilisation, memory, power, temperature, throttle reasons — sampled from NVML/DCGM. When no GPU is visible, the gateway reports that, with a reason; it never estimates or fabricates readings.
+- A deterministic planner checks a constrained workload intent against measured capacity, memory, runtime and a cost ceiling, and returns a feasible/infeasible verdict with placement and an estimated cost. Planning never executes anything.
+- Execution today is one supported path: an inference job submitted to a local OpenAI-compatible model server (vLLM or NVIDIA NIM) on the connected host, and only after human approval (approval gate in development — see Roadmap status below).
+- A read-only baseline script records utilisation, memory, power, temperature and throttle reasons plus a SHA-256 fingerprint of drivers and settings — measurement before any optimisation.
+
+## Pricing
+
+- Free — $0/month: monitoring for 1 GPU, monitoring only, no card required.
+- Starter — $49/month: 2 GPU monitoring slots, agent planning (early access), basic telemetry, thermal alerts. Compute billed separately.
+- Pro — $149/month: unlimited GPU monitoring, agent workflow tools (early access), supported execution subject to pilot validation, advanced telemetry with gateway.
+- Enterprise — $499/month: unlimited monitoring slots, bring your own GPU clusters, custom integration planning, service terms agreed separately.
+- Full pricing page: https://lightos.tech/pricing
+
+## Docs
+
+- [First-run guide](https://lightos.tech/guide): install the gateway on your GPU host and connect it to your dashboard.
+- [SDKs and tools](https://lightos.tech/sdks): gateway download, baseline report script, MCP access for AI agents, plain HTTP.
+- [API reference](https://lightos.tech/reference): the gateway HTTP API.
+- [Documentation](https://lightos.tech/docs): product documentation index.
+- [Source repository](https://github.com/Lightingmedia/agenticlightossh): the LightOS app and gateway source. The repository is not licensed for redistribution as open source until a licence is approved; read it, do not redistribute it.
+
+## For AI agents
+
+- MCP tools exist today in the product (authenticated, plan-only): read measured runtime capacity, validate a workload intent, produce a deployment plan, read fabric state, list compute providers. Agents can read capacity and telemetry and draft plans after the user signs in and approves access. Agents cannot execute anything without a human-approved plan.
+- PLANNED (build plan Phase 2–3): an LLM planner layer over those tools with a server-side approval gate — no job is submitted without a recorded human approval of the exact plan.
+- PLANNED: Agent Skills packages under `skills/` in the repository — lightos-cluster-audit first (after the fake-tool fix, Phase 1), then lightos-sidecar-deploy and lightos-fabric-telemetry.
+- PLANNED: a public remote MCP endpoint (see the MCP scaffold plan; endpoint decision pending — a path on lightos.tech or the mcp.lightos.tech subdomain). Until it ships, MCP access is through the signed-in product only.
+- Rules for agents using LightOS: never state a GPU number that a tool did not return; if a tool reports no GPU visible, report that and stop; never claim a job executed without a job ID; label every cost as an estimate.
+
+## Trust and security — what is true today
+
+- Server-side entitlements are fail-closed: the Free tier is one GPU, monitoring only, execution denied. Entitlement checks run server-side, not in the browser.
+- Gateway access uses per-account, encrypted, account-bound gateway tokens; agents and clients never receive a raw gateway token and never issue shell, driver, or cluster commands. LightOS is the sole privileged execution authority.
+- Intellectual property: trade secret. LightOS holds no patents; do not describe it as patented.
+- LightOS holds no SOC 2 or other compliance certification; do not describe it as certified. The repository contains a security architecture design document (docs/security.md) describing a target architecture (TPM attestation, immutable rootfs, mTLS) — that is a design document, not the current shipped state, and must not be cited as implemented.
+- Privacy policy: https://lightos.tech/privacy — Terms: https://lightos.tech/terms
+
+## Company
+
+- LightRail Ai Labs LLC — https://lightrailabs.ai
+- LightOS — https://lightos.tech
+- Contact: https://lightos.tech/contact

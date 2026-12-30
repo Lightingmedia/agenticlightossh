@@ -22,71 +22,6 @@ var echo_default = defineTool({
   }
 });
 
-// src/lib/mcp/tools/list-agents.ts
-import { defineTool as defineTool2 } from "npm:@lovable.dev/mcp-js@0.20.0";
-import { z as z2 } from "npm:zod@^3.25.76";
-var AGENTS = [
-  { name: "fabric-optimizer", role: "Topology auto-tuner", status: "executing" },
-  { name: "thermal-guardian", role: "Cooling controller", status: "thinking" },
-  { name: "cost-sentinel", role: "Spend optimizer", status: "idle" },
-  { name: "incident-triage", role: "On-call AI SRE", status: "executing" },
-  { name: "model-router", role: "LLM traffic shaper", status: "idle" },
-  { name: "compliance-auditor", role: "Policy enforcement", status: "error" }
-];
-var list_agents_default = defineTool2({
-  name: "list_agents",
-  title: "List LightRail agents",
-  description: "List the datacenter AI agents running in this LightOS deployment with their role and current status.",
-  inputSchema: {
-    status: z2.enum(["executing", "thinking", "idle", "error", "any"]).optional().describe("Filter by agent status. Defaults to 'any'.")
-  },
-  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-  handler: ({ status }, ctx) => {
-    if (!ctx.isAuthenticated()) {
-      return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
-    }
-    const filtered = !status || status === "any" ? AGENTS : AGENTS.filter((a) => a.status === status);
-    return {
-      content: [{ type: "text", text: JSON.stringify(filtered, null, 2) }],
-      structuredContent: { agents: filtered }
-    };
-  }
-});
-
-// src/lib/mcp/tools/get-fabric-telemetry.ts
-import { defineTool as defineTool3 } from "npm:@lovable.dev/mcp-js@0.20.0";
-import { z as z3 } from "npm:zod@^3.25.76";
-var get_fabric_telemetry_default = defineTool3({
-  name: "get_fabric_telemetry",
-  title: "Get photonic fabric telemetry",
-  description: "Return a snapshot of photonic-fabric telemetry (utilization, latency, thermal) for the requested window in seconds.",
-  inputSchema: {
-    windowSeconds: z3.number().int().describe("Sampling window in seconds. Typical range 10-300.")
-  },
-  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-  handler: ({ windowSeconds }, ctx) => {
-    if (!ctx.isAuthenticated()) {
-      return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
-    }
-    const w = Math.max(1, Math.min(600, windowSeconds));
-    const snapshot = {
-      windowSeconds: w,
-      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-      nodes: 240,
-      utilizationPct: +(60 + Math.random() * 30).toFixed(1),
-      p50LatencyUs: +(4 + Math.random() * 2).toFixed(2),
-      p99LatencyUs: +(9 + Math.random() * 4).toFixed(2),
-      avgTempC: +(62 + Math.random() * 8).toFixed(1),
-      hotspots: Math.floor(Math.random() * 4),
-      requestedBy: ctx.getUserEmail() ?? ctx.getUserId()
-    };
-    return {
-      content: [{ type: "text", text: JSON.stringify(snapshot, null, 2) }],
-      structuredContent: snapshot
-    };
-  }
-});
-
 // src/lib/mcp/tools/get-runtime-capacity.ts
 import { defineTool as defineTool4 } from "npm:@lovable.dev/mcp-js@0.20.0";
 import { z as z4 } from "npm:zod@^3.25.76";
@@ -774,8 +709,6 @@ var mcp_default = defineMcp({
   }),
   tools: [
     echo_default,
-    list_agents_default,
-    get_fabric_telemetry_default,
     get_runtime_capacity_default,
     validate_workload_intent_default,
     plan_deployment_default,
