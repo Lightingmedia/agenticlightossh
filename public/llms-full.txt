@@ -25,7 +25,7 @@ LightOS is one of three separate LightRail verticals. It is not the LightRail ph
 ### Web application (https://lightos.tech)
 
 - Dashboard: GPU monitoring, telemetry views, RDMA traces, gateway setup, compute providers, billing.
-- Agent-facing surfaces in the app today are early access: agent planning is labelled early access on the Starter tier and agent workflow tools on Pro. The in-app chat assistant is advisory only — it does not read hardware or execute anything.
+- Agent-facing surfaces in the app today are early access: agent planning is labelled early access on the Starter tier and agent workflow tools on Pro. The in-app chat assistant (engine-assist) is advisory only — it does not read hardware or execute anything. The planner is a separate server-side function (agent-planner): a Gemini loop over the real plan-only tools whose verdict is computed in code from tool results; it has no execution tool, and execution exists only behind the approval gate in the exchange API.
 - Simulated surfaces exist in the app and are labelled as such in the product documentation: the desktop shell, photonic steps, and demo deployment views are simulations, not live systems. Do not cite them as capabilities.
 
 ### MCP tools (authenticated, inside the product)
@@ -34,11 +34,15 @@ Available today, plan-only: get_runtime_capacity, validate_workload_intent, plan
 
 Removed defect, disclosed for the record: two demonstration tools formerly in the same MCP file (a hard-coded agent list and a fabric-telemetry demo) did not return real data. They were removed in build plan Phase 1, before any agent workflow was built on them. They no longer exist in the MCP surface; do not expect or request them.
 
-## Roadmap status — what is NOT true yet
+## Roadmap status — built vs not yet true
 
-- There is no autonomous agent loop in production today. The intended loop is: intent → measured capacity → policy/budget check → plan → human approval → supported execution → verified outcome. The planner layer and the server-side approval gate are build plan Phases 2–3.
-- Real-hardware acceptance of the full loop on an external GPU host is pending (blocked on host credits); fixture tests exist and are not hardware proof.
-- Agent Skills packages (skills/<name>/SKILL.md in the repository) and a public remote MCP endpoint are planned distribution layers, sequenced after the fake-tool fix and the approval gate respectively. See "For AI agents" in llms.txt.
+Built in code (agentic build, Dec 2026), each with fixture tests: the Gemini planner over the real plan-only tools (Phase 2); the server-side approval gate — plans start as awaiting_approval, approvals are recorded and hash-bound, standing approval at or under $25/hour and fresh human approval above it (Phase 3); persistent loop state — planner runs, idempotent submissions (a retry returns the original job ID), and outcomes verified by gateway read-back rather than the submit response (Phase 5); a planner eval suite with a fake-tool negative control (Phase 6). The loop these phases implement is: intent → measured capacity → policy/budget check → plan → approval → supported execution → verified outcome.
+
+Still NOT true yet:
+
+- The full loop has never run on live GPU hardware. Real-hardware acceptance (Phase 4) is prepared — runbook in deploy/AGENTIC_RUNBOOK.md, on-demand acceptance suite in scripts/hardware-acceptance/ — and waits on one connected GPU host. Fixture tests exist and are not hardware proof; do not describe the loop as production-proven.
+- A public remote MCP endpoint is planned, not shipped (endpoint recommendation: a path on lightos.tech). Until it ships, MCP access is through the signed-in product only.
+- Agent Skills: skills/lightos-cluster-audit/SKILL.md ships in the repository. lightos-sidecar-deploy and lightos-fabric-telemetry are not written yet.
 - No SOC 2 or other compliance certification. No patents (IP is trade secret). No published benchmark pack. No SLA is offered on any tier; Enterprise service terms are agreed separately.
 
 ## Pricing (from the live pricing page, https://lightos.tech/pricing)

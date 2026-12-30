@@ -7,6 +7,12 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Environment files: never commit real env files (Phase 7). Only the
+# names-only example stays in the tree.
+.env
+.env.*
+!.env.example
+
 node_modules
 dist
 dist-ssr

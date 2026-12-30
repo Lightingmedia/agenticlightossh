@@ -8,7 +8,7 @@ LightOS is currently used by approximately 1,800 beta developers. LightOS target
 
 - A small gateway service runs on the user's own NVIDIA GPU host (Docker) and reports real GPU readings — utilisation, memory, power, temperature, throttle reasons — sampled from NVML/DCGM. When no GPU is visible, the gateway reports that, with a reason; it never estimates or fabricates readings.
 - A deterministic planner checks a constrained workload intent against measured capacity, memory, runtime and a cost ceiling, and returns a feasible/infeasible verdict with placement and an estimated cost. Planning never executes anything.
-- Execution today is one supported path: an inference job submitted to a local OpenAI-compatible model server (vLLM or NVIDIA NIM) on the connected host, and only after human approval (approval gate in development — see Roadmap status below).
+- Execution today is one supported path: an inference job submitted to a local OpenAI-compatible model server (vLLM or NVIDIA NIM) on the connected host, and only through the approval gate: plans at or under $25/hour carry a recorded standing-policy approval, plans above it require a recorded human approval of the exact plan (hash-bound — an edited plan cannot ride an earlier approval). Submission is idempotent (a retry returns the original job ID, never a second job), and an outcome counts as verified only after the gateway's job record and telemetry are read back — never from the submit response alone.
 - A read-only baseline script records utilisation, memory, power, temperature and throttle reasons plus a SHA-256 fingerprint of drivers and settings — measurement before any optimisation.
 
 ## Pricing
@@ -29,10 +29,10 @@ LightOS is currently used by approximately 1,800 beta developers. LightOS target
 
 ## For AI agents
 
-- MCP tools exist today in the product (authenticated, plan-only): read measured runtime capacity, validate a workload intent, produce a deployment plan, read fabric state, list compute providers. Agents can read capacity and telemetry and draft plans after the user signs in and approves access. Agents cannot execute anything without a human-approved plan.
-- PLANNED (build plan Phase 2–3): an LLM planner layer over those tools with a server-side approval gate — no job is submitted without a recorded human approval of the exact plan.
-- PLANNED: Agent Skills packages under `skills/` in the repository — lightos-cluster-audit first (after the fake-tool fix, Phase 1), then lightos-sidecar-deploy and lightos-fabric-telemetry.
-- PLANNED: a public remote MCP endpoint (see the MCP scaffold plan; endpoint decision pending — a path on lightos.tech or the mcp.lightos.tech subdomain). Until it ships, MCP access is through the signed-in product only.
+- MCP tools exist today in the product (authenticated, plan-only): read measured runtime capacity, validate a workload intent, produce a deployment plan, read fabric state, list compute providers. Agents can read capacity and telemetry and draft plans after the user signs in and approves access. Agents cannot execute anything without an approved plan.
+- SHIPPED IN CODE (agentic build Phases 2–3, 5–6): an LLM planner (Gemini) over exactly those tools — the planner's verdict (feasible / infeasible / over-budget / no-host) is computed in code from tool results, never from the model's prose, and the planner has no execution tool. Execution passes the server-side approval gate described above, with persistent loop state (planner runs, submissions, verified outcomes) and a fixture eval suite including a fake-tool negative control. The full loop has NOT yet been run on live GPU hardware — see the roadmap status in llms-full.txt.
+- Agent Skills: `skills/lightos-cluster-audit/SKILL.md` ships in the repository (read-and-plan only, stops at the approval gate). lightos-sidecar-deploy and lightos-fabric-telemetry are not written yet — the deploy runbook and the real fabric-telemetry contract come first.
+- PLANNED: a public remote MCP endpoint (endpoint recommendation: a path on lightos.tech; the mcp.lightos.tech subdomain is deferred). Until it ships, MCP access is through the signed-in product only.
 - Rules for agents using LightOS: never state a GPU number that a tool did not return; if a tool reports no GPU visible, report that and stop; never claim a job executed without a job ID; label every cost as an estimate.
 
 ## Trust and security — what is true today
