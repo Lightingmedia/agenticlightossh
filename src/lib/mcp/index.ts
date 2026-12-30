@@ -1,7 +1,5 @@
 import { auth, defineMcp } from "@lovable.dev/mcp-js";
 import echoTool from "./tools/echo";
-import listAgentsTool from "./tools/list-agents";
-import getFabricTelemetryTool from "./tools/get-fabric-telemetry";
 import getRuntimeCapacityTool from "./tools/get-runtime-capacity";
 import validateWorkloadIntentTool from "./tools/validate-workload-intent";
 import planDeploymentTool from "./tools/plan-deployment";
@@ -25,8 +23,6 @@ export default defineMcp({
   }),
   tools: [
     echoTool,
-    listAgentsTool,
-    getFabricTelemetryTool,
     getRuntimeCapacityTool,
     validateWorkloadIntentTool,
     planDeploymentTool,

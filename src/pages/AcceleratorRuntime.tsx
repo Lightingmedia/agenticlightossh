@@ -775,7 +775,7 @@ export default function AcceleratorRuntime() {
             <div className="flex-shrink-0 px-6 py-4 rounded-lg text-center" style={{ background: "rgba(56,189,248,0.1)", border: "1px solid rgba(56,189,248,0.25)", minWidth: 160 }}>
               <Box className="w-5 h-5 text-blue-400 mx-auto mb-2" />
               <div className="font-mono text-[10px] font-bold text-blue-400 tracking-widest">AGENT PLATFORM</div>
-              <div className="font-mono text-[8px] text-muted-foreground/50 mt-1">agentic.lightos.sh</div>
+              <div className="font-mono text-[8px] text-muted-foreground/50 mt-1">lightos.tech</div>
             </div>
 
             <div className="flex flex-col items-center gap-1 flex-shrink-0">

@@ -7,7 +7,7 @@ installs drivers, never escalates privileges, and never sends data anywhere.
 ## One-command install
 
 ```bash
-curl -fsSL https://agentic.lightos.sh/sidecar/install.sh | bash
+curl -fsSL https://lightos.tech/sidecar/install.sh | bash
 ```
 
 This drops a single Python file into `~/.lightos/bin` (user-writable) and runs

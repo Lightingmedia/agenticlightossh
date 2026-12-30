@@ -6,7 +6,7 @@ LightRail AI is building an infrastructure agent for compute you already own or 
 
 ## First run: hosted workspace, no CLI required
 
-1. Open [LightOS](https://agentic.lightos.sh), choose **Get Started Free**, and sign in or create an account. Complete required email confirmation.
+1. Open [LightOS](https://lightos.tech), choose **Get Started Free**, and sign in or create an account. Complete required email confirmation.
 2. On **Dashboard → Gateway Setup** (`/dashboard/gateway-setup`), connect a dedicated NVIDIA Brev GPU host running the [gateway](gateway/README.md). The initial self-service path accepts only Cloudflare quick-tunnel HTTPS origins (`*.trycloudflare.com`), not Modal addresses or arbitrary URLs. This path is implemented; real Brev hardware acceptance is still pending.
 3. Enter the tunnel address and the host's existing gateway token in **Connect your GPU**. The server validates inventory before storing the token encrypted, bound to your authenticated account. Never paste tokens into chat.
 4. Open **Dashboard → Overview → Live GPU monitoring**. Readings refresh every 15 seconds and show the collector and response timestamp. Missing readings stay unavailable; cost is an estimate using your entered rate, not provider billing evidence.
@@ -44,15 +44,15 @@ The optional [self-hosted provider service](docs/provider-backend.md) is not req
 
 ## Installer status and source review
 
-The legacy installer is `public/agentic.lightos.sh`. It writes a CLI into the user's home directory, may change shell configuration, and may request elevated dependency installation. Review the full source; do not pipe a marketing URL into a shell. Native Windows installer support is not established. Inspect source on Linux/macOS or WSL.
+The legacy installer is `public/agentic.lightos.tech`. It writes a CLI into the user's home directory, may change shell configuration, and may request elevated dependency installation. Review the full source; do not pipe a marketing URL into a shell. Native Windows installer support is not established. Inspect source on Linux/macOS or WSL.
 
 From a trusted source checkout only:
 
 ```bash
-bash -n public/agentic.lightos.sh
-less public/agentic.lightos.sh
+bash -n public/agentic.lightos.tech
+less public/agentic.lightos.tech
 # Only after reviewing effects and prerequisites:
-bash public/agentic.lightos.sh
+bash public/agentic.lightos.tech
 ```
 
 This is not a signed/released package. A versioned release, approved license, and independently published checksums are pending. No verified pip or brew package is available to recommend.

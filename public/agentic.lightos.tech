@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# agentic.lightos.sh — LightOS Onboarding Installer
-# Usage: curl -fsSL https://agentic.lightos.sh | bash
+# agentic.lightos.tech — LightOS Onboarding Installer
+# Usage: curl -fsSL https://lightos.tech | bash
 # Then:  lightos onboard
 set -euo pipefail
 
@@ -33,7 +33,7 @@ printf " ███████╗██║╚██████╔╝██║  
 printf " ╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚══════╝\n"
 printf "${RESET}"
 printf "${BOLD}  Agentic LightOS — Photonic-Native AI Fabric Installer${RESET}\n"
-printf "  https://agentic.lightos.sh\n\n"
+printf "  https://lightos.tech\n\n"
 
 # ──────────────────────────────────────────────────────────────
 # System detection
@@ -60,7 +60,7 @@ case "$OS" in
     fi
     ;;
   *)
-    error "Unsupported OS: $OS. Please visit https://agentic.lightos.sh/install for manual setup."
+    error "Unsupported OS: $OS. Please visit https://lightos.tech/install for manual setup."
     ;;
 esac
 
@@ -125,7 +125,7 @@ pip3 install --quiet --upgrade "lightos>=0.2.0" 2>/dev/null || {
   # Write a self-contained lightos shim
   cat >"${LIGHTOS_DIR}/bin/lightos" <<'SHIM'
 #!/usr/bin/env python3
-"""LightOS CLI shim — bootstrapped by agentic.lightos.sh"""
+"""LightOS CLI shim — bootstrapped by agentic.lightos.tech"""
 import sys, os, json, hashlib, time, textwrap, subprocess
 
 LIGHTOS_DIR = os.path.expanduser("~/.lightos")
@@ -306,7 +306,7 @@ def cmd_onboard():
     print("    lightos fingerprint         — inspect topology fingerprint")
     print("    lightos compile model.py    — compile with LightRail JIT")
     print()
-    cprint("bold", "  Dashboard: https://agentic.lightos.sh/dashboard")
+    cprint("bold", "  Dashboard: https://lightos.tech/dashboard")
     print()
 
 ENROLL_URL = os.environ.get("LIGHTOS_ENROLL_URL", "https://cawwhnuezkrsexjvetjj.supabase.co/functions/v1/node-enroll")
@@ -410,8 +410,8 @@ DISPATCH = {
     "status":     cmd_status,
     "fingerprint":cmd_fingerprint,
     "agents":     cmd_agents,
-    "models":     lambda: warn("models: open https://agentic.lightos.sh/dashboard/models"),
-    "cluster":    lambda: warn("cluster: open https://agentic.lightos.sh/dashboard/clusters"),
+    "models":     lambda: warn("models: open https://lightos.tech/dashboard/models"),
+    "cluster":    lambda: warn("cluster: open https://lightos.tech/dashboard/clusters"),
     "compile":    cmd_compile,
     "version":    cmd_version,
 }
@@ -468,7 +468,7 @@ if [ -f "$SHELL_RC" ] && grep -q ".lightos/bin" "$SHELL_RC" 2>/dev/null; then
 else
   {
     echo ""
-    echo "# LightOS — added by agentic.lightos.sh"
+    echo "# LightOS — added by agentic.lightos.tech"
     echo "$EXPORT_LINE"
     echo "$EXPORT_PIP"
   } >> "$SHELL_RC"
@@ -505,6 +505,6 @@ printf "${RESET}\n"
 printf "  Run the agentic onboarding wizard:\n\n"
 printf "    ${BOLD}${CYAN}lightos onboard${RESET}\n\n"
 printf "  Or open the dashboard:\n\n"
-printf "    ${BOLD}${CYAN}https://agentic.lightos.sh/dashboard${RESET}\n\n"
+printf "    ${BOLD}${CYAN}https://lightos.tech/dashboard${RESET}\n\n"
 printf "  Documentation:\n\n"
-printf "    ${BOLD}${CYAN}https://agentic.lightos.sh/docs${RESET}\n\n"
+printf "    ${BOLD}${CYAN}https://lightos.tech/docs${RESET}\n\n"
