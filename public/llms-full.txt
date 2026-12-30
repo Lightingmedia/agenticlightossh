@@ -32,7 +32,7 @@ LightOS is one of three separate LightRail verticals. It is not the LightRail ph
 
 Available today, plan-only: get_runtime_capacity, validate_workload_intent, plan_deployment (never executes), get_fabric_state, list_compute_providers. Access requires the user to sign in and approve access; entitlements are enforced server-side (Free tier: monitoring only, execution denied).
 
-Known defect, disclosed: two demonstration tools in the same MCP file (a hard-coded agent list and a fabric-telemetry demo) do not return real data. They are being removed or wired to the real gateway before any agent workflow is built on them (build plan Phase 1). Agents must not use them as data sources.
+Removed defect, disclosed for the record: two demonstration tools formerly in the same MCP file (a hard-coded agent list and a fabric-telemetry demo) did not return real data. They were removed in build plan Phase 1, before any agent workflow was built on them. They no longer exist in the MCP surface; do not expect or request them.
 
 ## Roadmap status — what is NOT true yet
 
