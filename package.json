@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "export:provider-catalog": "node scripts/export-provider-catalog.mjs"
+    "export:provider-catalog": "node scripts/export-provider-catalog.mjs",
+    "test:hardware": "node scripts/hardware-acceptance/run-acceptance.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.2.8",
