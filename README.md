@@ -44,15 +44,15 @@ The optional [self-hosted provider service](docs/provider-backend.md) is not req
 
 ## Installer status and source review
 
-The legacy installer is `public/agentic.lightos.sh`. It writes a CLI into the user's home directory, may change shell configuration, and may request elevated dependency installation. Review the full source; do not pipe a marketing URL into a shell. Native Windows installer support is not established. Inspect source on Linux/macOS or WSL.
+The legacy installer is `public/agentic.lightos.tech`. It writes a CLI into the user's home directory, may change shell configuration, and may request elevated dependency installation. Review the full source; do not pipe a marketing URL into a shell. Native Windows installer support is not established. Inspect source on Linux/macOS or WSL.
 
 From a trusted source checkout only:
 
 ```bash
-bash -n public/agentic.lightos.sh
-less public/agentic.lightos.sh
+bash -n public/agentic.lightos.tech
+less public/agentic.lightos.tech
 # Only after reviewing effects and prerequisites:
-bash public/agentic.lightos.sh
+bash public/agentic.lightos.tech
 ```
 
 This is not a signed/released package. A versioned release, approved license, and independently published checksums are pending. No verified pip or brew package is available to recommend.

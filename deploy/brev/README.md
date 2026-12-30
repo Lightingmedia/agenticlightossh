@@ -40,7 +40,7 @@ separate so static website visitors never gain privileged runtime access.
 
 ## Production cutover gate
 
-Do not change `agentic.lightos.sh` yet. First verify both containers, real measured
+The website domain is now `lightos.tech` (the old domain is not being renewed). First verify both containers, real measured
 GPU readings, signup/email confirmation, account isolation, the Free one-GPU
 connection rule, and paid checkout/read-back. Register a stable website HTTPS
 origin in Cloud auth redirects and the relevant billing-origin allowlists before

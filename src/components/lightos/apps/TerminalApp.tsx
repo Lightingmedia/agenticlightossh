@@ -245,7 +245,7 @@ const builtins: Record<string, Builtin> = {
     code: 0,
   }),
   dig: (a) => {
-    const host = a[0] ?? "lightos.sh";
+    const host = a[0] ?? "lightos.tech";
     return {
       stdout:
         `; <<>> DiG 9.18 <<>> ${host}\n` +
@@ -256,7 +256,7 @@ const builtins: Record<string, Builtin> = {
     };
   },
   nslookup: (a) => {
-    const host = a[0] ?? "lightos.sh";
+    const host = a[0] ?? "lightos.tech";
     return {
       stdout:
         `Server:\t\t10.42.0.1\nAddress:\t10.42.0.1#53\n\n` +
@@ -265,11 +265,11 @@ const builtins: Record<string, Builtin> = {
     };
   },
   host: (a) => {
-    const h = a[0] ?? "lightos.sh";
+    const h = a[0] ?? "lightos.tech";
     return { stdout: `${h} has address 10.42.0.${20 + Math.floor(Math.random() * 30)}\n`, code: 0 };
   },
   traceroute: (a) => {
-    const host = a[0] ?? "lightos.sh";
+    const host = a[0] ?? "lightos.tech";
     const hops = [
       "10.42.0.1     0.412 ms",
       "10.200.0.1    0.821 ms  [photonic-fabric]",
